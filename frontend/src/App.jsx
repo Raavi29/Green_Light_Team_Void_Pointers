@@ -1,83 +1,99 @@
 // frontend/src/App.jsx
-import React, { useEffect, useState, useRef } from "react";
-import "./styles.css";
-import "./styles.pro.css";
-import LaneCounts from "./components/LaneCounts";
-import CongestionIndicator from "./components/CongestionIndicator";
-import SignalPlan from "./components/SignalPlan";
+import React, { useEffect, useState } from "react";
+import { BASE } from "./api";
+import { useJunction, useStatus } from "./useBackend";
+import CameraManager from "./components/CameraManager";
 import CycleLog from "./components/CycleLog";
-import VideoPlaceholder from "./components/VideoPlaceholder";
+import JunctionView from "./components/JunctionView";
+import PhotoCheck from "./components/PhotoCheck";
+import SignalPlan from "./components/SignalPlan";
 import TemporalTwinPage from "./components/TemporalTwinPage";
 import ThemeToggle from "./components/ThemeToggle";
-import { fetchLiveData } from "./api";
 
-/*
-  Hybrid Super Dashboard:
-  - Left column: original dashboard (kept exactly)
-  - Right column: Temporal Twin (new)
-*/
+const VIEWS = [
+  ["both", "Both"],
+  ["live", "Live"],
+  ["twin", "Temporal twin"],
+];
+
 export default function App() {
-  const [live, setLive] = useState({vision:{}, prediction:{}, plan:{}, cycle_log:[]});
-  const [viewMode, setViewMode] = useState("split"); // split | original-only | twin-only
-  const pollMs = 1500;
-  const pollingRef = useRef();
+  const { online, cameras, visionReady, refresh } = useStatus();
+  const [chosen, setChosen] = useState(null);
+  const [view, setView] = useState("both");
+
+  // Fall back to the first camera when the chosen one was removed.
+  const cameraId = cameras.some((c) => c.id === chosen) ? chosen : cameras[0]?.id;
+  const { live, history } = useJunction(cameraId);
 
   useEffect(() => {
-    async function refresh() {
-      try {
-        const data = await fetchLiveData();
-        setLive({
-          vision: data.vision || {},
-          prediction: data.prediction?.predicted_congestion || data.prediction || {},
-          plan: data.plan || {},
-          cycle_log: data.cycle_log || []
-        });
-      } catch (e) {
-        // ignore errors
-      }
-    }
-    refresh();
-    pollingRef.current = setInterval(refresh, pollMs);
-    return () => clearInterval(pollingRef.current);
-  }, []);
+    document.title = live?.emergency ? "Emergency vehicle | Green Light" : "Green Light";
+  }, [live?.emergency]);
 
   return (
-    <div className="container-pro">
+    <div className="page">
       <header className="topbar">
         <div className="brand">
-          <h1>Reflex AI Traffic</h1>
-          <div className="small muted">Live overview · counts · optimized signals</div>
+          <h1>Green Light</h1>
+          <p>Reflex AI traffic signals</p>
         </div>
-
         <div className="controls">
-          <ThemeToggle />
-          <div className="segmented">
-            <button className={viewMode === "original-only" ? "seg-active" : ""} onClick={() => setViewMode("original-only")}>Original</button>
-            <button className={viewMode === "split" ? "seg-active" : ""} onClick={() => setViewMode("split")}>Split</button>
-            <button className={viewMode === "twin-only" ? "seg-active" : ""} onClick={() => setViewMode("twin-only")}>Temporal Twin</button>
+          {cameras.length > 1 && (
+            <label className="field-inline">
+              Camera
+              <select value={cameraId} onChange={(e) => setChosen(e.target.value)}>
+                {cameras.map((c) => (
+                  <option key={c.id} value={c.id}>{c.source === "simulation" ? "Simulated junction" : c.id}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="segmented" role="group" aria-label="View">
+            {VIEWS.map(([id, name]) => (
+              <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{name}</button>
+            ))}
           </div>
+          <ThemeToggle />
         </div>
       </header>
 
-      <main style={{ display: "flex", gap: 16 }}>
-        {(viewMode === "original-only" || viewMode === "split") && (
-          <div style={{ flex: viewMode === "split" ? 0.55 : 1 }}>
-            <VideoPlaceholder onUpload={async (b) => { /* reuse upload */ }} />
-            <div style={{height:12}} />
-            <LaneCounts lane_counts={live.vision?.lane_counts || {}} />
-            <div style={{height:12}} />
-            <CongestionIndicator prediction={live.prediction || {}} />
-            <div style={{height:12}} />
-            <SignalPlan plan={live.plan || {}} />
-            <div style={{height:12}} />
-            <CycleLog log={live.cycle_log || []} />
-          </div>
-        )}
+      {online === false && (
+        <div className="notice" role="alert">
+          <strong>Can't reach the backend at {BASE}.</strong>{" "}
+          Start it with <code>python -m backend</code> in the SIH-2025 folder. This page reconnects by itself.
+        </div>
+      )}
+      {live?.emergency && (
+        <div className="notice emergency" role="status">
+          <strong>Emergency vehicle on the {live.emergency} approach.</strong>{" "}
+          {live.signal.lights[live.emergency.split("_")[0]] === "green" ? "It has green now." : "It gets the next safe green."}
+        </div>
+      )}
+      {live?.error && (
+        <div className="notice" role="alert">
+          <strong>This camera stopped.</strong> {live.error} Remove it below and add it again.
+        </div>
+      )}
 
-        {(viewMode === "twin-only" || viewMode === "split") && (
-          <div style={{ flex: viewMode === "split" ? 0.45 : 1 }}>
-            <TemporalTwinPage />
-          </div>
+      {online && cameras.length === 0 && (
+        <p className="empty">No camera is running. Add one below, or restart the backend without --no-demo.</p>
+      )}
+
+      <main className={online === false ? "stale" : undefined}>
+        {cameraId && live && view !== "twin" && (
+          <section className="live" aria-label="Live">
+            <JunctionView cameraId={cameraId} live={live} />
+            <SignalPlan live={live} />
+          </section>
+        )}
+        {cameraId && live && view !== "live" && (
+          <TemporalTwinPage key={cameraId} history={history} prediction={live.prediction} />
+        )}
+        {online && view !== "twin" && (
+          <section className="more" aria-label="Cycles, photos and cameras">
+            <CycleLog history={history} />
+            <PhotoCheck visionReady={visionReady} />
+            <CameraManager cameras={cameras} visionReady={visionReady} onChange={refresh} onAdded={setChosen} />
+          </section>
         )}
       </main>
     </div>

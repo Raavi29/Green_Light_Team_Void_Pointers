@@ -1,14 +1,24 @@
 // frontend/src/components/TwinControls.jsx
 import React from "react";
 
-export default function TwinControls({ autoPlay, setAutoPlay, speed, setSpeed }) {
+const SPEEDS = [
+  [1500, "Slow"],
+  [800, "Normal"],
+  [350, "Fast"],
+];
+
+export default function TwinControls({ playing, onPlay, speed, onSpeed, disabled }) {
   return (
-    <div style={{display:"flex", gap:8, alignItems:"center"}}>
-      <button onClick={() => setAutoPlay(a => !a)} style={{padding:"8px 10px", borderRadius:8}}>
-        {autoPlay ? "Pause" : "Play"}
+    <div className="controls">
+      <button type="button" className="button primary" onClick={onPlay} disabled={disabled}>
+        {playing ? "Pause" : "Play"}
       </button>
-      <label className="small muted">Speed</label>
-      <input type="range" min={300} max={2000} value={speed} onChange={(e)=>setSpeed(Number(e.target.value))} />
+      <label className="field-inline">
+        Speed
+        <select value={speed} onChange={(e) => onSpeed(Number(e.target.value))}>
+          {SPEEDS.map(([ms, name]) => <option key={ms} value={ms}>{name}</option>)}
+        </select>
+      </label>
     </div>
   );
 }

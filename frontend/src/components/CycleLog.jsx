@@ -1,25 +1,37 @@
+// frontend/src/components/CycleLog.jsx
 import React from "react";
+import { ROADS, clock, roadGreen, title } from "../traffic";
 
-export default function CycleLog({ log = [] }) {
+export default function CycleLog({ history }) {
   return (
-    <div className="card">
-      <div style={{display:"flex", justifyContent:"space-between", alignItems:"center"}}>
-        <h3>Last cycles</h3>
-        <div className="small">recent</div>
-      </div>
-      <div style={{marginTop:8, maxHeight:240, overflowY:"auto"}}>
-        {log.length===0 && <div className="small">No cycles yet</div>}
-        {log.map((c, i) => (
-          <div key={i} className="log-item">
-            <div style={{display:"flex", justifyContent:"space-between"}}>
-              <div className="small">{new Date(c.timestamp).toLocaleString()}</div>
-            </div>
-            <div style={{marginTop:6, fontSize:13}}>
-              <strong>Plan:</strong> {c.optimize?.green_times ? JSON.stringify(c.optimize.green_times) : JSON.stringify(c.optimize)}
-            </div>
-          </div>
-        ))}
-      </div>
+    <div className="panel">
+      <h2>Last cycles</h2>
+      {history.length === 0 ? (
+        <p className="muted">A row appears after each full signal cycle.</p>
+      ) : (
+        <div className="scroll" tabIndex={0} role="region" aria-label="Last cycles">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Finished</th>
+                {ROADS.map((road) => <th key={road.id} scope="col">{road.name} green</th>)}
+                <th scope="col">Emergency</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((cycle) => (
+                <tr key={cycle.timestamp}>
+                  <th scope="row">{clock(cycle.timestamp)}</th>
+                  {ROADS.map((road) => (
+                    <td key={road.id}>{Math.round(roadGreen(road, cycle.optimize.green_times))} s</td>
+                  ))}
+                  <td>{cycle.emergency ? title(cycle.emergency) : "None"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

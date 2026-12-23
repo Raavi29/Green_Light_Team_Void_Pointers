@@ -1,44 +1,59 @@
 // frontend/src/components/TemporalIntersection.jsx
-import React, { useEffect, useState } from "react";
+import React from "react";
+import { APPROACHES, ROADS, clock, title } from "../traffic";
 
-/* Simple intersection sim that uses entry (past/present) counts and prediction plan */
-export default function TemporalIntersection({ entry = {}, prediction = {} }) {
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setTick(t => (t+1)%1000), 600);
-    return () => clearInterval(id);
-  }, []);
+const SIZE = 300;
+const MID = SIZE / 2;
+const HALF = 26; // half the width of a road
+const TURN = { north: 0, east: 90, south: 180, west: 270 };
+const MAX_DRAWN = 20;
 
-  const counts = entry?.vision?.lane_counts || entry?.lane_counts || {};
-  const plan = prediction?.green_times || entry?.optimize?.green_times || {};
-
-  const lanes = Object.keys(counts).length ? Object.keys(counts) : ["N","E","S","W"];
-
+/** Vehicles queued on one approach, drawn for the north side and rotated into place. */
+function Queue({ approach, vehicles }) {
+  const drawn = Math.min(MAX_DRAWN, Math.round(vehicles));
   return (
-    <div style={{display:"grid", placeItems:"center"}}>
-      <div style={{width:300, height:300, background:"linear-gradient(#f5f7fb,#fff)", borderRadius:12, position:"relative", padding:12}}>
-        {lanes.map((l, i) => {
-          const cars = Math.min(10, Math.max(0, Math.round((counts[l] || 0)/2)));
-          const green = (plan[l] && plan[l] > 0) ? (tick % 6 < 3) : (i%2===0 ? (tick%6<3) : (tick%6>=3));
-          return (
-            <div key={l} style={{
-              position:"absolute",
-              top: (150 + (i === 2 ? 60 : (i === 0 ? -60 : 0))),
-              left: (150 + (i === 1 ? 60 : (i === 3 ? -60 : 0))),
-              transform: `translate(-50%,-50%) rotate(${i*90}deg)`,
-              width:130, height:40, display:"flex", alignItems:"center", justifyContent:"space-between", gap:8
-            }}>
-              <div style={{fontSize:12, color:"#333"}}>{l}</div>
-              <div style={{display:"flex", gap:6}}>
-                {Array.from({length:cars}).map((_, idx) => <div key={idx} style={{
-                  width:14, height:8, background: green ? "#10b981" : "#ef4444", borderRadius:3, opacity:0.9
-                }} />)}
-              </div>
-              <div style={{fontSize:14}}>{green ? "●" : "○"}</div>
-            </div>
-          );
-        })}
-      </div>
+    <g transform={`rotate(${TURN[approach]} ${MID} ${MID})`}>
+      <line className="stop-line" x1={MID + 2} x2={MID + HALF - 2} y1={MID - HALF - 5} y2={MID - HALF - 5} />
+      {Array.from({ length: drawn }, (_, i) => (
+        <rect key={i} className="queued" x={MID + 4 + (i % 2) * 11} y={MID - HALF - 17 - Math.floor(i / 2) * 11}
+              width="8" height="9" rx="2" />
+      ))}
+    </g>
+  );
+}
+
+/** The junction at one point of the timeline: who was waiting and what green they got. */
+export default function TemporalIntersection({ cycle }) {
+  return (
+    <div className="twin-junction">
+      <h3>{cycle.forecast ? "Next cycle (forecast)" : `Cycle finished at ${clock(cycle.time)}`}</h3>
+      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className={cycle.forecast ? "is-forecast" : undefined} role="img"
+           aria-label={APPROACHES.map((a) => `${title(a)} ${Math.round(cycle.counts[a] ?? 0)} vehicles`).join(", ")}>
+        <rect className="road" x={MID - HALF} y="0" width={HALF * 2} height={SIZE} />
+        <rect className="road" x="0" y={MID - HALF} width={SIZE} height={HALF * 2} />
+        {APPROACHES.map((a) => <Queue key={a} approach={a} vehicles={cycle.counts[a] ?? 0} />)}
+      </svg>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Approach</th>
+            <th scope="col">Waiting</th>
+            {!cycle.forecast && <th scope="col">Forecast was</th>}
+            <th scope="col">Green</th>
+          </tr>
+        </thead>
+        <tbody>
+          {APPROACHES.map((a) => (
+            <tr key={a}>
+              <th scope="row">{title(a)}</th>
+              <td>{Math.round(cycle.counts[a] ?? 0)}</td>
+              {!cycle.forecast && <td>{cycle.expected[a] === undefined ? "None" : Math.round(cycle.expected[a])}</td>}
+              <td>{Math.round(cycle.greens[ROADS.findIndex((r) => r.approaches.includes(a))])} s</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {cycle.emergency && <p>An emergency vehicle came from the {cycle.emergency}.</p>}
     </div>
   );
 }

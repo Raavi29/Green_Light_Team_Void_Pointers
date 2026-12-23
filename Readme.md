@@ -51,52 +51,102 @@ This technology stack significantly improves decision-making speed and traffic t
 
 ---
 
-## **Modular Architecture and Implementation Plan**
+## **The Dashboard**
 
-### Architecture:
+![Dashboard with the simulated junction](docs/dashboard.png)
+
+* **Live:** the junction with a sign on each side showing how many vehicles are coming, how busy that is and which light they see. Next to it, what the lights are doing and why, and what the next cycle should look like.
+* **Temporal twin:** a timeline of past signal cycles up to the forecast for the next one. Move the slider or press Play to see who was waiting and how much green each road got.
+* **Last cycles:** green times and emergency vehicles, cycle by cycle.
+* **Check a photo:** the trained model finds and counts the vehicles in a traffic photo.
+* **Cameras:** add an RTSP or HTTP stream, a video file or a webcam.
+
+---
+
+## **How It Fits Together**
 
 ```
-Frontend → Backend (FastAPI) → AI Microservices → Backend → Frontend
+camera, video or simulated junction  ->  backend (SIH-2025)  ->  this dashboard
+                                         detect, count,
+                                         forecast, decide
 ```
 
-### AI Microservices:
+The AI backend is in [SIH-2025](https://github.com/Raavi29/SIH-2025). Its README explains the signal rules, the trained model and the test results.
 
-* POST /ai/vision → lane counts and object detection
-* POST /ai/predict → congestion forecasting
-* POST /ai/optimize → green-time optimization
+---
 
-### Backend Modules:
+## **Quick Start**
 
-* Frame ingestion and forwarding
-* Data storage and history management
-* Prediction orchestration
-* Optimization pipeline
-* API endpoints for frontend
+You need Python 3.10 or newer and Node.js 20.19 or newer. No camera is needed: the backend starts with a simulated junction.
 
-### Frontend Modules:
+**1. Start the backend**
 
-* Live dashboard
-* Temporal digital twin
-* Command centre UI
-* Logging and reporting
+```
+git clone https://github.com/Raavi29/SIH-2025
+cd SIH-2025
+python -m venv venv
+venv\Scripts\activate          # Linux and macOS: source venv/bin/activate
+pip install -r requirements.txt
+python -m backend
+```
 
-### Implementation Steps:
+**2. Start the dashboard**, in a second terminal
 
-1. Capture frames from frontend
-2. Process frames through AI microservices
-3. Aggregate counts, predictions, and optimized timings
-4. Send results to dashboard
-5. Continuously update digital twin and logs
+```
+git clone https://github.com/Raavi29/Green_Light_Team_Void_Pointers
+cd Green_Light_Team_Void_Pointers/frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173.
+
+Photos and real cameras also need the detector: run `pip install -r requirements-vision.txt` in the backend folder and restart it.
+
+If the backend runs somewhere else, set its address before `npm run dev` or `npm run build`, for example in `frontend/.env`:
+
+```
+VITE_BACKEND_URL=http://192.168.1.10:8000
+```
+
+---
+
+## **What the Dashboard Uses**
+
+| Request | Used for |
+|---|---|
+| `GET /status` | Camera list, and whether the detector is installed |
+| `GET /live_data` | Counts, lights, plan and forecast, every second |
+| `GET /history` | The timeline and the last cycles |
+| `WS /ws/video/{camera_id}` | The live picture |
+| `POST /upload_frame` | Check a photo |
+| `POST /start_stream`, `POST /stop_stream` | Add or remove a camera |
+
+---
+
+## **Project Structure**
+
+```
+frontend/
+  src/
+    App.jsx               page layout and views
+    api.js                calls to the backend
+    useBackend.js         keeps the page up to date
+    traffic.js            names, wording and small calculations
+    traffic.test.js       npm test
+    components/
+    styles.css
+  package.json
+  vite.config.js
+```
 
 ---
 
 ## **Key Technologies, Tools, and Datasets Used**
 
-* Backend: FastAPI, Python, Pydantic Settings, Uvicorn
-* Frontend: React, Vite, Recharts
-* AI (external module): Computer vision + time-series prediction + optimization
-* Communication: REST APIs
-* Datasets: Public traffic datasets and synthetic data for simulation
+* Frontend: React, Vite
+* Backend: Python, FastAPI, OpenCV, PyTorch (YOLOv5)
+* Dataset: Indian Driving Dataset (IDD), and simulated traffic for the demo
 
 ---
 
@@ -134,91 +184,6 @@ Team Void Pointers brings:
 
 ---
 
-## **Backend Structure**
-
-```
-backend/
-├── app/
-│   ├── main.py
-│   ├── routes.py
-│   ├── config.py
-│   ├── models/
-│   └── services/
-├── requirements.txt
-└── .env
-```
-
-### Backend Endpoints
-
-* POST /upload_frame
-* GET /live_data
-* GET /get_signal_plan
-* GET /status
-
----
-
-## **Backend Setup**
-
-```
-cd backend
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-Backend URL:
-
-```
-http://127.0.0.1:8000
-```
-
----
-
-## **Frontend Structure**
-
-```
-frontend/
-├── src/
-│   ├── components/
-│   ├── api.js
-│   ├── App.jsx
-│   ├── styles.css
-│   └── styles.pro.css
-├── package.json
-└── vite.config.js
-```
-
----
-
-## **Frontend Setup**
-
-```
-cd frontend
-npm install
-npm run dev
-```
-
-Frontend URL:
-
-```
-http://localhost:5173
-```
-
----
-
-## **Integration Flow**
-
-1. Frontend sends frame to backend
-2. Backend forwards frame to AI Vision
-3. Backend sends lane history to AI Predict
-4. Backend sends counts + prediction to AI Optimize
-5. Backend sends combined result to frontend
-6. Frontend updates dashboard, logs, and temporal twin
-7. Continuous refresh via /live_data
-
----
-
 ## **Team — Void Pointers (DBS Global University)**
 
 * Arush Pandey
@@ -227,5 +192,3 @@ http://localhost:5173
 * Varun Nigam
 * Suryansh Singh
 * Rishi Anand Sharma
-
-
